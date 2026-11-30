@@ -31,7 +31,18 @@ function initial() {
     choice:null,selected:[null,null,null],utc:false,aligned:false,person:null};
 }
 function save() { storage.write(SAVE_KEY,game); }
-function choiceScore(base) { return base+Math.max(0,(game.deadline ? remaining() : 0)-game.attempts*15); }
+const WRONG_ANSWER_COST=30;
+function choiceScore(base) {
+  return Math.max(0,base+(game.deadline ? remaining() : 0)-game.attempts*WRONG_ANSWER_COST);
+}
+function rejectAnswer(message) {
+  game.attempts++;
+  save();
+  const budget=$('case-budget');
+  if(budget) budget.textContent=Math.max(0,300-game.attempts*WRONG_ANSWER_COST);
+  showNote(message+' −'+WRONG_ANSWER_COST+' puan.', 'bad');
+  sound('warn');
+}
 
 function makeAudio() {
   let context;
@@ -77,6 +88,19 @@ function makeAudio() {
       context=new Audio();
       mixer=context.createGain();
       mixer.connect(context.destination);
+      const room=context.createBuffer(1,context.sampleRate*3,context.sampleRate);
+      const samples=room.getChannelData(0);
+      for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
+      const rain=context.createBufferSource();
+      rain.buffer=room;
+      rain.loop=true;
+      const damp=context.createBiquadFilter();
+      damp.type='lowpass';
+      damp.frequency.value=520;
+      const volume=context.createGain();
+      volume.gain.value=.035;
+      rain.connect(damp).connect(volume).connect(mixer);
+      rain.start();
     }
     await context.resume();
     mixer.gain.setValueAtTime(.32,context.currentTime);
@@ -105,7 +129,7 @@ function dialog(title,body) {
   $('dialog-content').innerHTML='<h2>'+title+'</h2>'+body;
   if (!$('dialog').open) $('dialog').showModal();
 }
-$('guide').onclick=()=>dialog('İlk hamlen ne?', '<ol><li>Olay sahnesinde parlayan noktaları bularak dört delili topla.</li><li>Haritada zamanı oynat ve iki delil testini yap.</li><li>Alibi hakkında karar ver. Finalde üç saati UTC’ye çevirip imzayı bir şüpheliye bağla.</li></ol><p>Süreli mod isteğe bağlı. Müzik ve efektleri üstteki ses düğmesinden kapatabilirsin.</p>');
+$('guide').onclick=()=>dialog('İlk hamlen ne?', '<ol><li>Olay sahnesinde parlayan noktaları bularak dört delili topla.</li><li>İki delili eşleştir. Rota sorularında olay saatini ayarla ve haritada bir konum işaretle.</li><li>Alibi hakkında karar ver. Finalde üç saati UTC’ye çevirip imzayı bir şüpheliye bağla.</li></ol><p>Süreli mod isteğe bağlı. Müzik ve efektleri üstteki ses düğmesinden kapatabilirsin.</p>');
 function updateHome() {
   const last=storage.read(SAVE_KEY);
   const best=storage.read(BEST_KEY);
@@ -436,14 +460,13 @@ function caseMapMarkup(city) {
     '<div class="timeline"><div><label for="scrub">Olay saati</label><output id="local-time" for="scrub"></output></div>'+
     '<input type="range" id="scrub" min="'+city.range[0]+'" max="'+city.range[1]+'" value="'+city.range[0]+'" data-lock>'+
     '<div><span id="vehicle-status"></span><button id="playback" class="secondary" type="button" data-lock>▶ Canlandır</button></div></div></div>'+
-    '<aside class="case-console">'+say('officer','Bir testi başlat. Rotayı izle ve delilin ne söylediğine bak.')+
+    '<aside class="case-console"><div class="case-credit"><span>Vaka puanı · zaman bonusu hariç</span><output id="case-budget">'+Math.max(0,300-game.attempts*WRONG_ANSWER_COST)+'</output></div>'+say('officer','Testi seç, çantandan iki delili işaretle ve haritada doğrula.')+
     '<div class="mission"><strong id="objective">'+(solved===2?'Karar vermeye hazırsın':'Alibiyi sına')+'</strong><output>'+solved+' / 2</output></div>'+
     '<div class="test-row">'+city.tests.map((test,i)=>{
       const done=game.solved.includes(i);
       return '<button type="button" class="secondary '+(done?'test-done':i===next?'next-test':'')+'" data-lock data-test="'+i+'"><b aria-hidden="true">'+(done?'✓':'▶')+'</b><span>'+test.title+'</span></button>';
-    }).join('')+'</div><p id="notice" class="notice" role="status" hidden></p>'+
-    '<button type="button" id="action" data-lock class="primary" '+(solved===2?'':'disabled')+'>Karar ekranına geç</button></aside></div>'+
-    evidenceBag(city);
+    }).join('')+'</div>'+evidenceBag(city)+'<div id="geo-task" class="geo-task" hidden><strong id="geo-time"></strong><p>Zaman çizelgesini olay saatine getir, sonra haritadaki üç işaretten birini seç.</p></div><button type="button" id="check-evidence" class="secondary" data-lock hidden>Delilleri doğrula</button><p id="notice" class="notice" role="status" hidden></p>'+
+    '<button type="button" id="action" data-lock class="primary" '+(solved===2?'':'disabled')+'>Karar ekranına geç</button></aside></div>';
 }
 function bindCaseMap(city) {
   let view='local';
@@ -451,16 +474,53 @@ function bindCaseMap(city) {
   const site={value:null};
   let minute=city.range[0];
   let activeTest=null;
+  let pendingTest=null;
+  const selectedEvidence=new Set();
+  const checkEvidence=$('check-evidence');
   const km=routeKm(city.route).toFixed(2);
   const [,departure,arrival]=city.track;
   const projection=project(city.center,city.span,760,390);
-  const draw=()=>paintMap(city,view,route,site,minute);
+  let geoTest=null;
+  const geoSection=$('geo-task');
+  function draw() {
+    paintMap(city,view,route,site,minute);
+    if(geoTest===null || view!=='local') return;
+    const map=$('map');
+    $('vehicle-on-map')?.setAttribute('visibility','hidden');
+    const points=[city.route[0],pointAlong(city.route,.52),city.route.at(-1)];
+    const labels=['Kalkış','Güzergâh','Varış'];
+    points.forEach((point,index)=>{
+      const marker=addMarker(map,point,labels[index],projection,()=>submitLocation(index),true,[12,18]);
+      marker?.classList.add('geo-pin');
+    });
+  }
+  function closeLocation() {
+    geoTest=null;
+    geoSection.hidden=true;
+    $('playback').disabled=false;
+  }
+  function submitLocation(index) {
+    if(geoTest===null || !canAct()) return;
+    const {test,button,testIndex}=geoTest;
+    if(minute!==test.time){
+      showNote('Saat hâlâ '+timeText(city,minute)+'. Önce '+timeText(city,test.time)+' kaydına git.');
+      return;
+    }
+    const expected=minute<departure?0:minute<arrival?1:2;
+    if(index!==expected){
+      rejectAnswer('Seçtiğin konum, olay anındaki ulaşım kaydıyla uyuşmuyor.');
+      return;
+    }
+    closeLocation();
+    draw();change(minute);
+    finishTest(testIndex,button);
+  }
   const canAct=()=>!game.deadline || remaining()>0;
   function change(value) {
     minute=Number(value);
     $('scrub').value=minute;
     $('local-time').textContent=timeText(city,minute);
-    $('vehicle-status').textContent=travelState(city,minute)+' · ≈ '+km+' km';
+    $('vehicle-status').textContent=geoTest===null?travelState(city,minute)+' · ≈ '+km+' km':'Konumu haritada işaretle';
     const vehicle=$('vehicle-on-map');
     if(vehicle) {
       const [x,y]=projection(pointAlong(city.route,(minute-departure)/(arrival-departure)));
@@ -492,7 +552,7 @@ function bindCaseMap(city) {
   }
   $('map-buttons').addEventListener('click',event=>{
     const button=event.target.closest('[data-map]');
-    if(!button) return;
+    if(!button || geoTest!==null) return;
     if(button.dataset.map==='route') route=!route;
     else view=button.dataset.map;
     buttons();draw();
@@ -510,16 +570,81 @@ function bindCaseMap(city) {
     $('action').disabled=next!==-1;
     showNote(city.tests[index].result,'good');
   }
+  const clueButtons=[...workspace.querySelectorAll('[data-clue]')];
+  clueButtons.forEach(button=>button.addEventListener('click',()=>{
+    if(pendingTest===null || !canAct()) return;
+    const id=city.ops[Number(button.dataset.clue)].id;
+    if(selectedEvidence.has(id)){
+      selectedEvidence.delete(id);
+    }else{
+      if(selectedEvidence.size===2){
+        showNote('Yeni delil seçmek için önce işaretli delillerden birine tekrar tıkla.');
+        return;
+      }
+      selectedEvidence.add(id);
+    }
+    button.setAttribute('aria-pressed',selectedEvidence.has(id));
+    showNote(selectedEvidence.size+' / 2 delil seçildi.');
+  }));
+  function clearEvidence() {
+    selectedEvidence.clear();
+    clueButtons.forEach(button=>button.removeAttribute('aria-pressed'));
+  }
   workspace.querySelectorAll('[data-test]').forEach(button=>button.onclick=()=>{
     if(!canAct()) return;
-    halt();
+    closeLocation();
+    draw();change(minute);halt();
     const index=Number(button.dataset.test);
+    if(game.solved.includes(index)){
+      pendingTest=null;
+      clearEvidence();
+      checkEvidence.hidden=true;
+      workspace.querySelectorAll('[data-test]').forEach(item=>item.removeAttribute('aria-pressed'));
+      $('objective').textContent=game.solved.length===city.tests.length?'Karar vermeye hazırsın':'Diğer testi incele';
+      showNote(city.tests[index].result,'good');
+      return;
+    }
+    pendingTest=index;
+    clearEvidence();
+    checkEvidence.hidden=false;
+    workspace.querySelectorAll('[data-test]').forEach(item=>item.setAttribute('aria-pressed',item===button));
+    $('objective').textContent='İki delil seç';
+    showNote('Delil çantasından bu soruyu birlikte cevaplayan iki kaydı seç.');
+  });
+  checkEvidence.onclick=()=>{
+    if(pendingTest===null || !canAct()) return;
+    if(selectedEvidence.size!==2){
+      showNote('Testi doğrulamak için iki delil seç.');
+      return;
+    }
+    const index=pendingTest;
     const test=city.tests[index];
-    const replay=game.solved.includes(index);
+    if(!test.needs.every(id=>selectedEvidence.has(id))){
+      rejectAnswer('Bu iki kayıt soruyu birlikte cevaplamıyor. Başka bir eşleşme dene.');
+      return;
+    }
+    const button=workspace.querySelector('[data-test="'+index+'"]');
+    pendingTest=null;
+    clearEvidence();
+    button.removeAttribute('aria-pressed');
+    checkEvidence.hidden=true;
     site.value=city.ops.find(item=>item.id===test.needs[0]).site;
     const chosen=city.sites.find(item=>item[0]===site.value);
     view='local';route=true;buttons();
-    const skip=replay || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(test.routeCheck){
+      geoTest={test,button,testIndex:index};
+      geoSection.hidden=false;
+      $('geo-time').textContent='Olay saati · '+timeText(city,test.time);
+      $('playback').disabled=true;
+      change(Math.max(city.range[0],test.time-4));
+      draw();
+      $('map-note').textContent='Üç konumdan birini seç.';
+      $('objective').textContent='Konumu doğrula';
+      showNote('Deliller eşleşti. Şimdi konumu haritada kanıtla.');
+      sound('clue');
+      return;
+    }
+    const skip=matchMedia('(prefers-reduced-motion: reduce)').matches;
     change(skip?test.time:Math.max(city.range[0],test.time-5));draw();
     $('map-note').textContent=chosen[1]+' · '+coordinateLabel(chosen.slice(2));
     if(skip){finishTest(index,button);return;}
@@ -533,7 +658,7 @@ function bindCaseMap(city) {
       change(Math.min(test.time,minute+1));
       if(minute>=test.time) finishTest(index,button);
     },255);
-  });
+  };
   $('action').onclick=()=>setPhase('verdict');
   draw();change(minute);
 }
@@ -562,7 +687,7 @@ function bindVerdict(city) {
   $('back-map').onclick=()=>setPhase('map');
   $('action').onclick=()=>{
     if(game.choice===null){showNote('Önce bir ifade seç.','bad');return;}
-    if(game.choice!==city.answer){game.attempts++;save();showNote('Bu ifade iki delil testiyle uyuşmuyor. Haritaya dönüp tekrar bakabilirsin.','bad');sound('warn');return;}
+    if(game.choice!==city.answer){rejectAnswer('Bu ifade iki delil testiyle uyuşmuyor.');return;}
     const earned=choiceScore(300);
     const report=city.report;
     game={...initial(),stage:game.stage+1,score:game.score+earned};
@@ -609,7 +734,7 @@ function renderFinal() {
     const selected=cities.map((city,i)=>city.sync[game.selected[i]]);
     const first=selected[0];
     if(!selected.every(item=>item.iso===first.iso && item.key===first.key && item.type===first.type)) {
-      game.attempts++;save();showNote('Bu üç kayıt aynı ana veya imzaya ait değil. Saatleri karşılaştırıp tekrar dene.','bad');sound('warn');return;
+      rejectAnswer('Bu üç kayıt aynı ana veya imzaya ait değil.');return;
     }
     game.aligned=true;save();showNote('');reveal();sound('proof');
     $('suspect-area').scrollIntoView({block:'nearest'});
@@ -617,7 +742,7 @@ function renderFinal() {
   $('submit-final').onclick=()=>{
     if(game.person===null){showNote('Önce bir şüpheli seç.','bad');return;}
     if(people[game.person].key!==cities[0].sync[game.selected[0]].key) {
-      game.attempts++;save();showNote('O kişinin zimmetindeki anahtar, üç kayıttaki imzayla eşleşmiyor.','bad');sound('warn');return;
+      rejectAnswer('O kişinin zimmetindeki anahtar, üç kayıttaki imzayla eşleşmiyor.');return;
     }
     game.score+=choiceScore(450);
     game.finished=true;

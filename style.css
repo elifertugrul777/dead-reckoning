@@ -200,3 +200,31 @@ body{background:radial-gradient(ellipse at 50% 0,#3b2337 0,transparent 65%),#110
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+.evidence-bag button[aria-pressed="true"],
+.case-console [data-test][aria-pressed="true"] {
+  outline: 2px solid var(--amber);
+  outline-offset: -3px;
+}
+
+.case-console .evidence-bag {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  margin: 0;
+}
+
+/* A rain-soaked command room introduces the campaign. */
+.hero-art{background-image:url("assets/control-room.webp");background-position:center 52%}
+.hero-art::after{display:none}
+.hero::after{background:linear-gradient(90deg,#070e16ed 0%,#0b131bcf 35%,#0a171820 78%),linear-gradient(0deg,#0b151b80,transparent 45%)}
+.hero{border-color:#567679;background:#0b1d22}
+.hero h1{color:#f3eedb;text-shadow:0 5px 35px #071015}
+.hero .eyebrow,.hero h1 span{color:#f3b978}
+.case-credit,.geo-task{padding:9px 10px;border-radius:7px}
+.case-credit{display:flex;justify-content:space-between;gap:8px;align-items:center;background:#171d24;border:1px solid #426968;color:#abe5d4;font-size:.77rem}
+.case-credit output{font:800 1.12rem var(--mono)}
+.geo-task{background:#102a2c;border:1px solid #60a898;color:#cbfff1}
+.geo-task p{margin:5px 0 0;font-size:.85rem;line-height:1.4}
+.map-canvas .geo-pin .dot{fill:#ffc775;stroke:#fff0c7}
+.map-canvas .geo-pin text{fill:#fff0c7}
+.map-canvas .geo-pin .dot{animation:marker-focus 1.8s ease-in-out infinite}
+@keyframes marker-focus{50%{stroke:#ffaf67;stroke-width:4}}

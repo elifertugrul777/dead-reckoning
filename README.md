@@ -1,5 +1,7 @@
 # Dead Reckoning — The Midnight Files
 
+[Play the game on GitHub Pages](https://elifertugrul777.github.io/dead-reckoning/)
+
 **GMT 458 · Web GIS · GeoGame**  
 **Author:** Elif Ertuğrul
 
@@ -20,7 +22,7 @@ Put the extracted files at the root of a GitHub repository. Under **Settings →
 | Tokyo | Locate 4 clues, complete 2 map tests, submit 1 verdict | 120 s |
 | Joint finale | Select 3 city records, align them in UTC and identify 1 key custodian | 150 s |
 
-The campaign opens untimed. The player can start the timed challenge from any unsolved phase. After timeout, the player can continue untimed with existing evidence or retry that file. There is no life count. The three chapters award 300 base points each, and the finale awards 450. An active timed file adds the displayed seconds remaining at submission. Each incorrect substantive comparison or verdict subtracts 15 from the possible time bonus, with a floor of zero for the bonus. The theoretical maximum is 1,860. In-browser storage retains progress and the local personal record. The animated interface uses the same progress and score keys as V2.
+The campaign opens untimed. The player can start the timed challenge from any unsolved phase. After timeout, the player can continue untimed with existing evidence or retry that file. There is no life count. The three chapters award 300 base points each, and the finale awards 450. An active timed file adds the displayed seconds remaining at submission. Each incorrect evidence pairing, record comparison or verdict deducts 30 points from the current case’s award, including in untimed play. Each map test requires selecting two supporting evidence cards. Case awards cannot go below zero. The theoretical maximum is 1,860. In-browser storage retains progress and the local personal record. The animated interface uses the same progress and score keys as V2.
 
 ## Interface sketch
 
@@ -68,3 +70,10 @@ I used ChatGPT to design a geographic deduction mechanic, structure the applicat
 **Interaction URL** — Add the share link to the relevant ChatGPT interaction before submission.
 
 Use separate Git commits for your substantive edits to data, interface and documentation. The zip contains the application source and theme assets.
+
+
+## V5 gameplay
+
+In every city, pair the evidence that answers the selected question. For a transport reconstruction, move the timeline to the stated local time and choose the departure point, route, or arrival point on the map. The location marker stays hidden until the hypothesis is checked. Each failed hypothesis costs 30 points, with the current case's base award shown above the test panel. The simulated routes and times remain fictional.
+
+The new illustrated control room and soft rain ambience support the night investigation. The audio toggle silences both music and ambience. Animated markers honor reduced-motion settings.

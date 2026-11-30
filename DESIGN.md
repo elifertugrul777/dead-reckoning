@@ -35,3 +35,14 @@ Vaka süreli olmak zorunda değildir. Süresi dolan oyuncu delillerini koruyarak
 ## Hareketli harita ekranı
 
 Şehir görseli ve bölüm başlığı üstte, canlı harita ile testler aynı çalışma alanında görünür. Sıradaki test renk ve simgeyle belirtilir. Bir test başlatıldığında saat birkaç oyun dakikası ilerler, araç rotada konum değiştirir ve sonuç oynatım bitince açılır. Mobilde harita ile test paneli alt alta gelir. Hareketi azalt tercihi olan tarayıcılarda geçişler kapalıdır ve test sonucu doğrudan gösterilir.
+
+## V5 · Araştırma ve oynanışa etkisi
+
+| İncelenen oyun | İncelenen mekanik | Dead Reckoning’deki karşılığı |
+| --- | --- | --- |
+| [Return of the Obra Dinn](https://www.dukope.com/) | Bir sahneyi gözlemleyip olay hakkında çıkarım yapma | Delilleri eşleştirdikten sonra rota hipotezi kurma |
+| [Her Story](https://playism.com/en/game/her-story/) | Kayıtlara bakarken bağlantıları oyuncunun kurması | Dosya kartlarını okuyup soruya uygun iki kaydı seçme |
+| [Shadows of Doubt](https://store.steampowered.com/app/986130/Shadows_of_Doubt/) | Kayıtları ve mekânsal bilgileri birlikte inceleme | Üç şehirde delil, konum ve yerel saat doğrulaması |
+| [The Case of the Golden Idol](https://store.steampowered.com/app/1677770/) | İpuçlarından sınanabilir bir olay açıklaması kurma | Olay saatinde kalkış, güzergâh veya varış konumunu işaretleme |
+
+Gerilim için karanlık kontrol odası illüstrasyonu, yumuşak yağmur ambiyansı ve hareketli harita işaretleri kullanıldı. Konum sorusunun cevabı araç ikonu üzerinde gösterilmeden önce oyuncudan kendi hipotezini sınaması istenir. Her vakada oyuncunun zaman bonusu hariç kalan puanı görünür.
